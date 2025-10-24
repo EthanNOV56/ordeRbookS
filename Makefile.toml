@@ -1,0 +1,177 @@
+#Basic Configs
+[config]
+# 默认任务
+default_task = "all"
+
+# 环境变量
+[env]
+LOGLEVEL = "WARN"
+ZIP_NAME = "OrderBook-rs.zip"
+CARGO_REGISTRY_TOKEN = { script = ["echo ${CARGO_REGISTRY_TOKEN:-}"] }
+
+#Basic-Dev
+[tasks.all]
+dependencies = ["test", "fmt", "lint", "build"]
+
+[tasks.build]
+command = "cargo"
+args = ["build"]
+
+[tasks.release]
+command = "cargo"
+args = ["build", "--release"]
+
+[tasks.test]
+command = "cargo"
+args = ["test"]
+env = { "LOGLEVEL" = "WARN" }
+
+[tasks.run]
+command = "cargo"
+args = ["run"]
+
+#Code-quality
+[tasks.fmt]
+command = "cargo"
+args = ["fmt", "--all"]
+
+[tasks.fmt-check]
+command = "cargo"
+args = ["fmt", "--check"]
+
+[tasks.lint]
+command = "cargo"
+args = ["clippy", "--all-targets", "--all-features", "--", "-D", "warnings"]
+
+[tasks.lint-fix]
+command = "cargo"
+args = ["clippy", "--fix", "--all-targets", "--all-features", "--allow-dirty", "--allow-staged", "--", "-D", "warnings"]
+
+[tasks.fix]
+command = "cargo"
+args = ["fix", "--allow-staged", "--allow-dirty"]
+
+[tasks.clean]
+command = "cargo"
+args = ["clean"]
+
+#Workflow
+[tasks.check]
+dependencies = ["test", "fmt-check", "lint"]
+
+[tasks.pre-push]
+dependencies = ["fix", "fmt", "lint-fix", "test", "readme", "doc"]
+
+#Docs
+[tasks.doc]
+command = "cargo"
+args = ["clippy", "--", "-W", "missing-docs"]
+
+[tasks.doc-open]
+command = "cargo"
+args = ["doc", "--open"]
+
+[tasks.create-doc]
+command = "cargo"
+args = ["doc", "--no-deps", "--document-private-items"]
+
+[tasks.readme]
+dependencies = ["check-cargo-readme", "create-doc"]
+command = "cargo"
+args = ["readme"]
+redirect_output = true
+output_path = "README.md"
+
+[tasks.check-cargo-readme]
+script = [
+    "command -v cargo-readme > /dev/null || (echo 'Installing cargo-readme...'; cargo install cargo-readme)"
+]
+
+#Coverage
+[tasks.install-tarpaulin]
+command = "cargo"
+args = ["install", "cargo-tarpaulin"]
+
+[tasks.coverage]
+dependencies = ["install-tarpaulin"]
+script = [
+    "mkdir -p coverage",
+    "cargo tarpaulin --exclude-files 'benches/**' --all-features --workspace --timeout 120 --out Xml"
+]
+
+[tasks.coverage-html]
+dependencies = ["install-tarpaulin"]
+script = [
+    "mkdir -p coverage",
+    "cargo tarpaulin --exclude-files 'benches/**' --verbose --all-features --workspace --timeout 120 --out Html --output-dir coverage"
+]
+
+[tasks.coverage-json]
+dependencies = ["install-tarpaulin"]
+script = [
+    "mkdir -p coverage",
+    "cargo tarpaulin --exclude-files 'benches/**' --verbose --all-features --workspace --timeout 120 --out Json --output-dir coverage"
+]
+
+[tasks.open-coverage]
+command = "open"
+args = ["coverage/tarpaulin-report.html"]
+
+#Criterion
+[tasks.check-cargo-criterion]
+script = [
+    "command -v cargo-criterion > /dev/null || (echo 'Installing cargo-criterion...'; cargo install cargo-criterion)"
+]
+
+[tasks.bench]
+dependencies = ["check-cargo-criterion"]
+command = "cargo"
+args = ["criterion", "--output-format=quiet"]
+
+[tasks.bench-show]
+command = "open"
+args = ["target/criterion/reports/index.html"]
+
+[tasks.bench-clean]
+script = ["rm -rf target/criterion"]
+
+#Utils
+[tasks.zip]
+script = [
+    "echo 'Creating ${ZIP_NAME} without any target directories...'",
+    "find . -type f ! -path '*/target/*' ! -path './.*' ! -name 'Cargo.lock' ! -name '.*' | zip -@ ${ZIP_NAME}",
+    "echo '${ZIP_NAME} created successfully.'"
+]
+
+[tasks.git-log]
+script = [
+    "CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)",
+    "if [ \"$CURRENT_BRANCH\" = \"HEAD\" ]; then",
+    "  echo \"You are in a detached HEAD state. Please check out a branch.\"",
+    "  exit 1",
+    "fi",
+    "echo \"Showing git log for branch $CURRENT_BRANCH against main:\"",
+    "git log main..$CURRENT_BRANCH --pretty=full"
+]
+
+[tasks.check-spanish]
+command = "cd"
+args = ["scripts", "&&", "python3", "spanish.py", "../src"]
+
+[tasks.tree]
+command = "tree"
+args = ["-I", "target|.idea|.run|.DS_Store|Cargo.lock|*.md|*.toml|*.zip|*.html|*.xml|*.json|*.txt|*.sh|*.yml|*.yaml|*.gitignore|*.gitattributes|*.gitmodules|*.git|*.gitkeep|*.gitlab-ci.yml", "-a", "-L", "3"]
+
+#CI/CD-Local
+[tasks.workflow-coverage]
+command = "act"
+args = ["push", "--job", "code_coverage_report", "-P", "ubuntu-latest=catthehacker/ubuntu:latest", "--privileged"]
+env = { "DOCKER_HOST" = "${DOCKER_HOST}" }
+
+[tasks.workflow-build]
+command = "act"
+args = ["push", "--job", "build", "-P", "ubuntu-latest=catthehacker/ubuntu:latest"]
+env = { "DOCKER_HOST" = "${DOCKER_HOST}" }
+
+[tasks.workflow]
+dependencies = ["workflow-build", "workflow-lint", "workflow-test", "workflow-coverage"]
